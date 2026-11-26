@@ -1,0 +1,37 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack project.zip
+        run: |
+          unzip -oq project.zip
+          find dana-apk -maxdepth 3 -type f | sort | head -40
+      - name: Prepare native tools (ffmpeg, quickjs)
+        run: bash dana-apk/ci/prepare.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Build debug APK
+        working-directory: dana-apk
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: 16KB page-size report (Google Play requirement)
+        continue-on-error: true
+        run: python3 dana-apk/ci/elfalign.py dana-apk/app/build/outputs/apk/debug/*.apk | tee dana-apk/app/build/outputs/apk/debug/align-report.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Danah-debug-apk
+          path: |
+            dana-apk/app/build/outputs/apk/debug/*.apk
+            dana-apk/app/build/outputs/apk/debug/align-report.txt
